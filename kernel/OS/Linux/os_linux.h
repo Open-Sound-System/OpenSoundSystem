@@ -170,6 +170,24 @@ __outl (unsigned int value, unsigned short port)
   __asm__ __volatile__ ("out" "l" " %" "0,%" "w" "1"::"a" (value),
 			"d" (port));
 }
+#else
+/*
+ * Non-x86 (e.g. aarch64): no in/out instructions. Route legacy port I/O
+ * through osscore, which wraps the kernel's own inb()/outb() (these go
+ * through the architecture's PCI I/O window, PCI_IOBASE).
+ */
+extern unsigned int oss_port_inb (unsigned short port);
+extern unsigned int oss_port_inw (unsigned short port);
+extern unsigned int oss_port_inl (unsigned short port);
+extern void oss_port_outb (unsigned char value, unsigned short port);
+extern void oss_port_outw (unsigned short value, unsigned short port);
+extern void oss_port_outl (unsigned int value, unsigned short port);
+#define __inb(p)	oss_port_inb(p)
+#define __inw(p)	oss_port_inw(p)
+#define __inl(p)	oss_port_inl(p)
+#define __outb(v, p)	oss_port_outb(v, p)
+#define __outw(v, p)	oss_port_outw(v, p)
+#define __outl(v, p)	oss_port_outl(v, p)
 #endif
 
 #define INB(osdev,a)	__inb(a)

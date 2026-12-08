@@ -456,6 +456,22 @@ oss_map_pci_mem (oss_device_t * osdev, int size, unsigned long offset)
 #endif
 }
 
+#if !defined(__i386__) && !defined(__x86_64__)
+/* Port I/O wrappers used by the INB()/OUTB() macros on non-x86 (os_linux.h) */
+unsigned int oss_port_inb (unsigned short port) { return inb (port); }
+unsigned int oss_port_inw (unsigned short port) { return inw (port); }
+unsigned int oss_port_inl (unsigned short port) { return inl (port); }
+void oss_port_outb (unsigned char v, unsigned short port) { outb (v, port); }
+void oss_port_outw (unsigned short v, unsigned short port) { outw (v, port); }
+void oss_port_outl (unsigned int v, unsigned short port) { outl (v, port); }
+EXPORT_SYMBOL (oss_port_inb);
+EXPORT_SYMBOL (oss_port_inw);
+EXPORT_SYMBOL (oss_port_inl);
+EXPORT_SYMBOL (oss_port_outb);
+EXPORT_SYMBOL (oss_port_outw);
+EXPORT_SYMBOL (oss_port_outl);
+#endif
+
 void
 oss_unmap_pci_mem (void *addr)
 {
@@ -1186,7 +1202,13 @@ struct DIstruct
 #endif
 
 
-#ifndef __arm__
+/*
+ * libgcc-style 64-bit division helpers. Only the x86 variants of the
+ * longlong.h primitives (sub_ddmmss, umul_ppmm, ...) are provided below,
+ * so build this only on x86. 64-bit targets such as aarch64 have native
+ * 64-bit division and never need __udivdi3 & co.
+ */
+#if defined(__i386__) || defined(__x86_64__)
 /* We need this union to unpack/pack DImode values, since we don't have
    any arithmetic yet.  Incoming DImode parameters are stored into the
    `ll' field, and the unpacked result is read from the struct `s'.  */
@@ -2262,11 +2284,11 @@ EXPORT_FUNC (oss_do_timing);
 EXPORT_FUNC (oss_do_timing2);
 EXPORT_FUNC (oss_timing_enter);
 EXPORT_FUNC (oss_timing_leave);
-#ifndef __arm__
+#if defined(__i386__) || defined(__x86_64__)
 EXPORT_SYMBOL (__udivdi3);
 EXPORT_SYMBOL (__umoddi3);
 EXPORT_SYMBOL (__divdi3);
-#else
+#elif defined(__arm__)
 EXPORT_SYMBOL (raise);
 #endif
 EXPORT_SYMBOL (oss_copy_from_user);

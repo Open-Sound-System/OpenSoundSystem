@@ -515,9 +515,26 @@ udi_usb_snd_control_msg (udi_usb_devc * usbdev, unsigned int endpoint,
 	  usb_sndctrlpipe (devc->usb_dev, endpoint),
 	  rq, rqtype, value, index, len, b[0], b[1]);
 #endif
-  err = usb_control_msg (devc->usb_dev,
-			 usb_sndctrlpipe (devc->usb_dev, endpoint),
-			 rq, rqtype, value, index, buf, len, timeout);
+  /*
+   * Callers pass small stack buffers. USB transfer buffers must be
+   * DMA-able, and the HCD rejects on-stack ones (-EAGAIN plus a "transfer
+   * buffer is on stack" WARN with VMAP_STACK), so bounce through kmalloc.
+   */
+  if (len > 0)
+    {
+      void *kbuf = kmemdup (buf, len, GFP_KERNEL);
+
+      if (kbuf == NULL)
+	return -ENOMEM;
+      err = usb_control_msg (devc->usb_dev,
+			     usb_sndctrlpipe (devc->usb_dev, endpoint),
+			     rq, rqtype, value, index, kbuf, len, timeout);
+      kfree (kbuf);
+    }
+  else
+    err = usb_control_msg (devc->usb_dev,
+			   usb_sndctrlpipe (devc->usb_dev, endpoint),
+			   rq, rqtype, value, index, NULL, 0, timeout);
 #ifdef IO_DEBUG
   if (err < 0)
     printk ("Usb write error %d\n", err);
@@ -549,11 +566,28 @@ udi_usb_rcv_control_msg (udi_usb_devc * usbdev, unsigned int endpoint,
 	  (unsigned int) usb_rcvctrlpipe (devc->usb_dev, endpoint),
 	  rq, rqtype | USB_DIR_IN, value, index, len);
 #endif
-  err = usb_control_msg (devc->usb_dev,
-			 (unsigned int) usb_rcvctrlpipe (devc->usb_dev,
-							 endpoint), rq,
-			 rqtype | USB_DIR_IN, value, index, buf, len,
-			 timeout);
+  /* Bounce through a DMA-able buffer, see udi_usb_snd_control_msg() */
+  if (len > 0)
+    {
+      void *kbuf = kzalloc (len, GFP_KERNEL);
+
+      if (kbuf == NULL)
+	return -ENOMEM;
+      err = usb_control_msg (devc->usb_dev,
+			     (unsigned int) usb_rcvctrlpipe (devc->usb_dev,
+							     endpoint), rq,
+			     rqtype | USB_DIR_IN, value, index, kbuf, len,
+			     timeout);
+      if (err > 0)
+	memcpy (buf, kbuf, err);
+      kfree (kbuf);
+    }
+  else
+    err = usb_control_msg (devc->usb_dev,
+			   (unsigned int) usb_rcvctrlpipe (devc->usb_dev,
+							   endpoint), rq,
+			   rqtype | USB_DIR_IN, value, index, NULL, 0,
+			   timeout);
 #ifdef IO_DEBUG
   if (err < 0)
     printk ("Usb read error %d\n", err);

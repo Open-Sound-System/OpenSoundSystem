@@ -96,13 +96,31 @@ write_control_value (ossusb_devc * devc, udi_endpoint_handle_t * endpoint,
 				 buf,	// buffer
 				 l,	// buflen
 				 OSS_HZ);
-  if (len < 0)
-    {
-      cmn_err (CE_WARN, "Endpoint control write error %d\n", len);
-      return OSS_EIO;
-    }
+  return len;			/* < 0 is a USB error, reported by the caller */
+}
 
-  return len;
+/*
+ * Program the endpoint's sampling frequency (UAC1 SET_CUR on the endpoint).
+ *
+ * Not every endpoint has this control: its class-specific endpoint
+ * descriptor may leave bmAttributes.D0 (Sampling Frequency) clear, as on the
+ * TI PCM2901/PCM2902 codecs (ICOM IC-7100 and many other radios), where
+ * each altsetting has a fixed rate or the device follows the packet size.
+ * Such devices STALL the request. Like ALSA, carry on at the altsetting's
+ * own rate instead of failing the open.
+ */
+static void
+set_sampling_rate (ossusb_devc * devc, ossusb_portc * portc)
+{
+  int err;
+
+  if ((err = write_control_value
+       (devc, portc->endpoint_handle, SAMPLING_FREQ_CONTROL, 3,
+	portc->speed)) < 0)
+    cmn_err (CE_NOTE,
+	     "oss usbaudio: setting %d Hz failed (%d), device has no "
+	     "sampling rate control? Using the altsetting's own rate.\n",
+	     portc->speed, err);
 }
 
 static void
@@ -1102,13 +1120,7 @@ usbaudio_prepare_for_input (int dev, int bsize, int bcount)
 
   portc->stopping = 0;
 
-  if (write_control_value
-      (devc, portc->endpoint_handle, SAMPLING_FREQ_CONTROL, 3,
-       portc->speed) < 0)
-    {
-      cmn_err (CE_CONT, "Failed to set %d Hz sampling rate\n", portc->speed);
-      return OSS_EIO;
-    }
+  set_sampling_rate (devc, portc);
 
   /*
    * Handle fractional samples that don't fit in the 1ms period.
@@ -1136,13 +1148,7 @@ usbaudio_prepare_for_output (int dev, int bsize, int bcount)
 
   portc->stopping = 0;
 
-  if (write_control_value
-      (devc, portc->endpoint_handle, SAMPLING_FREQ_CONTROL, 3,
-       portc->speed) < 0)
-    {
-      cmn_err (CE_CONT, "Failed to set %d Hz sampling rate\n", portc->speed);
-      return OSS_EIO;
-    }
+  set_sampling_rate (devc, portc);
 
   /*
    * Handle fractional samples that don't fit in the 1ms period.
