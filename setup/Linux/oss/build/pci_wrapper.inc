@@ -111,6 +111,55 @@ osspci_remove (struct pci_dev *pcidev)
 #endif
 }
 
+/*
+ * Default no-op suspend/resume: a driver that hasn't been updated to
+ * implement <name>_suspend()/<name>_resume() (DRIVER_SUSPEND/
+ * DRIVER_RESUME) still links and loads fine -- these weak definitions
+ * are simply overridden by the linker when the driver provides its
+ * own, real, strongly-defined versions of the same two names.
+ */
+int __attribute__ ((weak))
+DRIVER_SUSPEND (oss_device_t * osdev)
+{
+  return 0;
+}
+
+int __attribute__ ((weak))
+DRIVER_RESUME (oss_device_t * osdev)
+{
+  return 0;
+}
+
+static int
+osspci_suspend (struct pci_dev *pcidev, pm_message_t state)
+{
+  int i;
+
+  for (i = 0; i < n_devmap; i++)
+    if (dev_map[i].pcidev == pcidev)
+      {
+	DRIVER_SUSPEND (dev_map[i].osdev);
+	break;
+      }
+
+  return 0;
+}
+
+static int
+osspci_resume (struct pci_dev *pcidev)
+{
+  int i;
+
+  for (i = 0; i < n_devmap; i++)
+    if (dev_map[i].pcidev == pcidev)
+      {
+	DRIVER_RESUME (dev_map[i].osdev);
+	break;
+      }
+
+  return 0;
+}
+
 void
 oss_pcie_init (oss_device_t * osdev, int flags)
 {
