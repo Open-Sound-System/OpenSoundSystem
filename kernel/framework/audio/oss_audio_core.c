@@ -4225,6 +4225,24 @@ find_raw_input_space (adev_p adev, dmap_p dmap, int *dmapos)
   if (count == 0)
     count = dmap->bytes_in_use;
 
+  /*
+   * dmap->bytes_in_use is supposed to always fit inside the actual
+   * dmap->dmabuf allocation (dmap->buffsize), but some engines (e.g.
+   * vmix's per-client capture devices) derive bytes_in_use through a
+   * separate path than the one that sized dmabuf. If the two ever drift
+   * apart, handing back a dmapos/count pair based on the wrong (larger)
+   * size lets the caller copy_to_user() past the real end of dmabuf --
+   * which is a hard kernel BUG() under CONFIG_HARDENED_USERCOPY, not just
+   * a corrupted read. Clamp against the real allocation size here.
+   */
+  if (dmap->buffsize > 0)
+    {
+      if (offs >= dmap->buffsize)
+	offs %= dmap->buffsize;
+      if (offs + count > dmap->buffsize)
+	count = dmap->buffsize - offs;
+    }
+
   *dmapos = offs;
   MUTEX_EXIT_IRQRESTORE (dmap->mutex, flags);
 

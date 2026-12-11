@@ -101,7 +101,14 @@
 #define CREATIVE_XFI_HDA	0x0009
 
 #define BDL_SIZE	32
-#define HDA_MAX_ENGINES	8
+/*
+ * GCAP's input/output stream-engine-count fields are 4 bits wide (see
+ * setup_engines()), so a controller can report up to 15 of each. Size for
+ * the full field range rather than an arbitrary smaller number, or engines
+ * a controller actually has get silently dropped (seen in practice: a
+ * 9-output-engine controller capped down to 8 by this being too small).
+ */
+#define HDA_MAX_ENGINES	16
 #define MAX_OUTPUTS 	8
 #define MAX_INPUTS	4
 
@@ -1995,6 +2002,19 @@ oss_hdaudio_attach (oss_device_t * osdev)
   if ((err = oss_register_interrupts (devc->osdev, 0, hdaintr, NULL)) < 0)
     {
       cmn_err (CE_WARN, "Can't register interrupt handler, err=%d\n", err);
+
+      MUTEX_CLEANUP (devc->mutex);
+      MUTEX_CLEANUP (devc->low_mutex);
+
+      if (devc->membar_addr != 0)
+	{
+	  UNMAP_PCI_MEM (devc->osdev, 0, devc->membar_addr, devc->azbar,
+			 16 * 1024);
+	  devc->membar_addr = 0;
+	}
+
+      oss_unregister_device (devc->osdev);
+      already_attached = 0;
       return 0;
     }
 
